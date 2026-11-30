@@ -12,6 +12,13 @@ on:
   release:
     types:
       - published
+  # room-board fork: allow a manual run, optionally for another manifest file or folder
+  workflow_dispatch:
+    inputs:
+      manifests:
+        description: Manifest file or folder to build
+        required: false
+        default: manifests/room-board
 
 env:
   REGISTRY: ghcr.io
@@ -68,7 +75,9 @@ jobs:
             base_image=$(echo ${GITHUB_EVENT_PULL_REQUEST_BASE_REPO_FULL_NAME} | awk '{print tolower($0)}')
             head_image=$(echo ${GITHUB_EVENT_PULL_REQUEST_HEAD_REPO_FULL_NAME} | awk '{print tolower($0)}')
           else
-            base_image=$(echo ${{ github.repository }} | awk '{print tolower($0)}')
+            # room-board fork: reuse upstream's public image when it has the same
+            # Dockerfile and uv.lock hash, instead of building and pushing one here
+            base_image=nabucasa/silabs-firmware-builder
             head_image=$(echo ${{ github.repository }} | awk '{print tolower($0)}')
           fi
 
@@ -94,6 +103,12 @@ jobs:
 
           if [[ $build_image == "true" && $GITHUB_EVENT_NAME == "pull_request" ]]; then
             echo "Cannot build a new container within a PR. Please re-run this action after $head_image:$tag_name is built."
+            exit 1
+          fi
+
+          # room-board fork: never build or push a container image from here
+          if [[ $build_image == "true" ]]; then
+            echo "No builder image $base_image:$tag_name upstream. Not building one in this fork."
             exit 1
           fi
 
@@ -217,7 +232,10 @@ jobs:
           persist-credentials: false
       - id: set-matrix
         run: |
-          echo "matrix=$(find manifests -type f \( -name "*.yaml" -o -name "*.yml" \) -print | sort | jq -R -s -c 'split("\n")[:-1]')" >> $GITHUB_OUTPUT
+          echo "matrix=$(find "${MANIFESTS}" -type f \( -name "*.yaml" -o -name "*.yml" \) -print | sort | jq -R -s -c 'split("\n")[:-1]')" >> $GITHUB_OUTPUT
+        env:
+          # room-board fork: build only this board's manifests unless a run asks otherwise
+          MANIFESTS: ${{ inputs.manifests || 'manifests/room-board' }}
 
   build-firmwares:
     name: Firmware builder
