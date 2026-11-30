@@ -1,0 +1,27 @@
+id: room_board_router
+label: Room Board Router
+package: custom
+description: Standalone Zigbee router behaviour for the room-board custom board. Starts network steering at boot and on a button press, and shows the network state on a status LED.
+category: Zigbee|Router
+quality: production
+source:
+  - path: src/room_board_router.c
+include:
+  - path: inc
+    file_list:
+    - path: room_board_router.h
+provides:
+  - name: room_board_router
+requires:
+  - name: zigbee_network_steering
+  - name: led
+  - name: simple_button
+template_contribution:
+  - name: zigbee_af_callback
+    value:
+      callback_type: event_init
+      function_name: room_board_router_init
+  - name: zigbee_stack_callback
+    value:
+      callback_type: stack_status
+      function_name: room_board_router_stack_status_cb
